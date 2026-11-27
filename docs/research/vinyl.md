@@ -32,3 +32,30 @@ The image isn't stored in the repo because it's third-party art.
     dust.
   - **Text grooves:** lines at `fract(distance/spacing − flow)`. Two layers, one per ink, sampled slightly apart, with
     the second's phase offset by half a groove so the colours interleave. The inks multiply onto the vinyl.
+
+## Prototype 1, 2026-11-27
+
+`/proto/vinyl/`: a standalone page (`src/proto/vinyl.njk`, `src/assets/js/proto/vinyl.js`), raw WebGL2 with no
+libraries.
+
+- **Hero:** a full-viewport white record, with "BRODEN / SUFFERN" in Mona Sans 900 ultra-expanded. The type is sized
+  from its measured width so it fits any screen.
+  - The tagline, nav and body copy are normal HTML type in ink and the pink accent.
+  - A visually hidden `h1` carries the name for screen readers; the canvas is `aria-hidden`.
+- **The vinyl:**
+  - A spiral groove whose centre sits just off the right edge, so the grooves sweep as large arcs.
+  - The spin makes the spiral creep inward, and the centre wobbles about 1.5 px like an off-centre pressing.
+  - A stationary sheen wedge (the light stays put while the record turns), and dust that rotates with the record.
+- **Three groove styles** (picker, keys 1–3):
+  1. **Contour:** grooves follow the letter shapes and flow outward, with rings around the type, like the reference.
+  2. **Cut:** the record's own spiral grooves change ink inside the letters. At this record size they read as fine
+     diagonal hatching.
+  3. **Ripple:** contours spread from the letters across the whole record. Very bold; it competes with the tagline.
+- **Inks:** pink · cyan (#ff2e88 / #00b8f0), tomato · cobalt, violet · orange, pink · teal. The page accent
+  follows the chosen pair.
+- **Sliders:** groove spacing 7 px, groove width 42%, spin 0.33 rev/s (about 20 rpm), sheen 60%, off-register 2.5 px,
+  rings around type 6, pointer ripple 0.6 (the grooves ripple around the cursor like a stylus touching them).
+- **Reduced motion:** a still frame.
+- **Dev note:** this server's headless Chromium fails CSS `@font-face` loads (status "error") unless preloaded, so the
+  page also loads Mona Sans through the FontFace API before drawing canvas text. Real browsers are fine either way.
+- **Status:** first look sent to Broden.
