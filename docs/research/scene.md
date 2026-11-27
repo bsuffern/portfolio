@@ -377,10 +377,15 @@ that I am going for is the hotline Miami cutscenes."
   #ffd36b at 55%, posterise 7, scanlines 0.6). The café panel has "No style / Neon VHS" and "Style amount". It
   proves the hook; it isn't tuned.
 
+## Parked, 2026-11-27
+
+The coffee shop, the VHS style sketch and the character lab are parked (tag `proto-lowpoly-cafe-v1`). Broden is
+pivoting to something "more custom, less formulaic"; see `decisions.md`. Reusable from this work: the person model
+and tuned body, the animator, the style pass, the layered builder, and the splat technique.
+
 ## Next
 
-1. Broden's reaction to the café with the new people.
-2. Tune the style toward the Hotline Miami cutscene feel (later, when Broden is ready).
+1. Hear Broden's new direction and start a fresh research note for it.
 2. Pick the look, then generate clean outside and inside plates.
 3. Build the composer: plates plus code-animated effects.
 2. Then design how scenes are built layer by layer, and the tool for composing them.

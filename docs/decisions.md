@@ -2,6 +2,16 @@
 
 Newest first. Each entry: what was decided, what was rejected, and why.
 
+## 2026-11-27: Park the coffee-shop scene and the VHS style; pivot to something more unique
+
+- **Parked:** the low-poly coffee shop (`/proto/lowpoly/`), its Neon VHS style sketch, and the character lab
+  (`/proto/people/`). Tagged `proto-lowpoly-cafe-v1`. Nothing is deleted. The person model (`person.js`, Broden's
+  tuned `BODY`), the layered animator (`anim.js`) and the style pass (`style.js`) can be reused.
+- **Why:** Broden: "I actually want to pivot completely to something more unique. I was doing some research and
+  someone was saying that people who have really unique portfolios stood out more and they were more likely to hire
+  someone like that ... I want to work on something more custom, less formulaic."
+- **Next:** Broden will explain the new direction.
+
 ## 2026-11-14: The coffee shop in low poly, built in layers
 
 - **Decided:** keep the coffee-shop brief, but render it as low-poly 3D (flat-shaded, faceted geometry, real-time
