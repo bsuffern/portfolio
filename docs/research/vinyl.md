@@ -58,4 +58,27 @@ libraries.
 - **Reduced motion:** a still frame.
 - **Dev note:** this server's headless Chromium fails CSS `@font-face` loads (status "error") unless preloaded, so the
   page also loads Mona Sans through the FontFace API before drawing canvas text. Real browsers are fine either way.
-- **Status:** first look sent to Broden.
+- **Status:** superseded by the clarification below.
+
+## Clarification, 2026-11-27
+
+Broden: "the content will be highlighted with its color only through the vinyl grooves. The vinyl grooves apart from
+the content are invisible."
+
+So the record is plain white. Its grooves (one continuous spiral, spinning) exist everywhere but are invisible, and
+content is a window that lights up the grooves passing through it in that content's ink. The content has no outline or
+fill of its own.
+
+Prototype 2 changes (same page):
+- **Record grooves** (shader mode 1) is the first and default style. Contour and Ripple stay as comparisons.
+- **Grooves outside content:** invisible by default ("Grooves outside content" slider, 0). Only a soft sheen (35%)
+  and faint dust remain to suggest the material. The outline round the letters is gone.
+- **Two-channel distance field (RG16F):** channel A is content in ink A, channel B is content in ink B.
+  - "Ink per line" (default): BRODEN pink, SUFFERN cyan.
+  - "Both inks": both lines in both channels, with B's grooves interleaved between A's.
+- **Record centre:** middle (default), right, or off the edge. In the middle, the spiral is visible winding tight
+  inside a letter, so it reads as one record.
+- **Defaults:** spacing 6 px, groove width 50%, off-register 0.
+
+Later, for the whole site: any element marked as groove content would be rasterised into the distance field at its
+place on the page (scroll offset in a uniform), with its ink as a data attribute.
