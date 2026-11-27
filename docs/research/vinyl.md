@@ -87,5 +87,28 @@ see micro movements in the grooves going across."
 - **Micro movement only:** groove creep at 0.15 rev/s (a groove every ~6.7 s) and an off-centre wobble of 1.2 px.
   Both are on sliders. The middle/right/off-edge buttons were replaced by these sliders.
 
+## Feedback round 3, 2026-11-27
+
+Broden: "I meant duotone as white and another color and secondly the grooves are too uniform. I want it to be complex
+like polynomials and run through like grooves and the vinyl is actually spinning. Also my name is too big and it isn't
+very stylish word mark."
+
+- **Duotone = vinyl white + one ink.** Ink choices: hot pink #ff2e88 (default), cyan #00a8e8, cobalt #2b4fff,
+  tomato #ff4a2e, violet #7b2cff, emerald #00a676. The page accent follows the ink. The two-ink split is gone.
+- **Complex grooves**, still one continuous spiral:
+  - **Bends:** large organic curves from fbm noise in record-fixed coordinates (bends 0.9, bend size 420 px), like
+    contour lines.
+  - **Audio wiggle:** three harmonics with whole cycles per turn (no seam), gated by a "loudness" that varies by
+    passage. Loudness also thickens the groove.
+  - Both are fixed to the record, so as it spins they visibly travel across the content.
+- **Actually spinning:** "surface speed" (default 40 px/s at the middle of the screen) sets the record's angular speed.
+  The centre is still 1.8 × width below.
+- **Wordmarks, smaller** (picker, keys 1–3):
+  - **Condensed:** stacked caps, 900 condensed, about a third of the hero width.
+  - **Lowercase:** "broden suffern", 820, tight tracking.
+  - **Spaced:** caps, 760 expanded, wide tracking.
+- **Retired:** the Contour and Ripple styles (they're in git history).
+- **Dev note:** canvas `ctx.font` resets `ctx.fontStretch`, so the width keyword goes inside the font shorthand.
+
 Later, for the whole site: any element marked as groove content would be rasterised into the distance field at its
 place on the page (scroll offset in a uniform), with its ink as a data attribute.
