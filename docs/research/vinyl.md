@@ -133,5 +133,30 @@ lines to genuinely be unique and following some sort of algorithm."
 - **Wordmark choice** moved into the panel. Condensed is a bit bigger again (42% of the width), since thin lines need
   the room.
 
+## Feedback round 5, 2026-11-27: real vinyl behind
+
+Broden: "I really like topographic but it needs to look like when the vinyl we add behind is spinning that it actually is
+some sort of groove ... We will add a white vinyl (record) spinning behind it and there should be realistic shadows on
+the parts that aren't exposed as the color lines that way people know it is a vinyl. Keep in mind the vinyl centre is
+off screen."
+
+- **Topographic is the chosen algorithm** (the default; the other two stay in the picker for now).
+- **The whole page is the record's grooves as shaded relief** (white on white). Only inside content does the groove
+  bottom show the ink.
+  - **Relief:** each groove has a V profile. The per-pixel normal comes from the screen-space gradient of the groove
+    phase (`dFdx`/`dFdy`). Light from a fixed direction (125°) lights one wall and shadows the other. Shade is about
+    0.9 ± 0.1, plus slight occlusion in the valley. Relief fades out where grooves get too dense to draw.
+  - **Vinyl streak:** an anisotropic (Kajiya-Kay style) highlight along the groove tangent, plus small glints on the
+    walls. It stays put while the record turns, as on a real record.
+  - **Visible spin:** a very soft large-scale shading fixed to the record (the pressing isn't perfectly flat) and dust
+    specks drift past as it turns.
+- **Topography is concentrated near content.** Away from it the grooves are calm and near-concentric ("Topography away
+  from content" 12%). Within about 5 edge bands of the content they become fully topographic. The same grooves flow
+  into the letters, and the emboss makes the name read as a raised patch of record.
+- **New sliders:** topography away from content, vinyl relief visible (80%), groove depth (0.6), vinyl highlight (1),
+  light direction (125°).
+- **Note:** the relief looks best on high-DPI screens. At 1× it can read as stripes; the relief slider or finer spacing
+  helps.
+
 Later, for the whole site: any element marked as groove content would be rasterised into the distance field at its
 place on the page (scroll offset in a uniform), with its ink as a data attribute.

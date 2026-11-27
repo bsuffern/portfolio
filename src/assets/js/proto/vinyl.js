@@ -10,7 +10,7 @@ const INKS = [
   { name: "Hot pink", c: "#ff2e88" }, { name: "Cyan", c: "#00a8e8" }, { name: "Cobalt", c: "#2b4fff" },
   { name: "Tomato", c: "#ff4a2e" }, { name: "Violet", c: "#7b2cff" }, { name: "Emerald", c: "#00a676" },
 ];
-const S = { algo: 0, ink: 0, spacing: 6, line: 1.3, surface: 40, wobble: 1.0, dist: 1.8, angle: 270, amp: 0.55, scale: 560, emboss: 2.5, band: 13, sheen: 0.35, bg: 0, ripple: 0.4, mark: 0 };
+const S = { algo: 0, ink: 0, spacing: 6, line: 1.3, surface: 40, wobble: 1.0, dist: 1.8, angle: 270, amp: 0.55, scale: 560, emboss: 2.5, band: 13, bgAmp: 0.12, depth: 0.6, highlight: 1, light: 125, relief: 0.8, ripple: 0.4, mark: 0 };
 const ALGOS = ["Topographic", "Polynomial", "Interference"];
 const CONTROLS = [
   { key: "spacing", label: "Line spacing", min: 3, max: 20, step: 0.5, fmt: (v) => v + "px" },
@@ -23,8 +23,11 @@ const CONTROLS = [
   { key: "wobble", label: "Wobble", min: 0, max: 5, step: 0.1, fmt: (v) => v.toFixed(1) + "px" },
   { key: "dist", label: "Centre distance (× width)", min: 0.3, max: 5, step: 0.05, fmt: (v) => v.toFixed(2) },
   { key: "angle", label: "Centre direction", min: 0, max: 359, step: 1, fmt: (v) => ({ 0: "right", 90: "above", 180: "left", 270: "below" }[v] ?? v + "°") },
-  { key: "sheen", label: "Sheen", min: 0, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + "%" },
-  { key: "bg", label: "Lines outside content", min: 0, max: 1, step: 0.05, fmt: (v) => (v ? Math.round(v * 100) + "%" : "invisible") },
+  { key: "bgAmp", label: "Topography away from content", min: 0, max: 1, step: 0.02, fmt: (v) => Math.round(v * 100) + "%" },
+  { key: "relief", label: "Vinyl relief visible", min: 0, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + "%" },
+  { key: "depth", label: "Groove depth", min: 0, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) },
+  { key: "highlight", label: "Vinyl highlight", min: 0, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) },
+  { key: "light", label: "Light direction", min: 0, max: 359, step: 1, fmt: (v) => v + "°" },
   { key: "ripple", label: "Pointer ripple", min: 0, max: 1.5, step: 0.05, fmt: (v) => v.toFixed(2) },
 ];
 
@@ -43,7 +46,7 @@ in vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }`;
 const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uCenter, uMouse;
-uniform float uTime, uDpr, uSpacing, uLine, uRot, uWobble, uSheen, uBg, uAmp, uScale, uRipple, uAlgo, uR0, uEmboss, uBand;
+uniform float uTime, uDpr, uSpacing, uLine, uRot, uWobble, uAmp, uScale, uRipple, uAlgo, uR0, uEmboss, uBand, uBgAmp, uDepth, uHighlight, uLight, uRelief;
 uniform vec3 uInk; uniform sampler2D uSdf;
 out vec4 outColor;
 const vec3 VINYL = vec3(0.957, 0.949, 0.933), GROOVE = vec3(0.80, 0.79, 0.77);
@@ -97,17 +100,37 @@ void main() {
   float cr = cos(-uRot), sr = sin(-uRot);
   vec2 q = vec2(cr * d.x - sr * d.y, sr * d.x + cr * d.y);           // fixed to the record
   float md = length(p - uMouse), rip = uRipple * exp(-md * md / pow(150.0 * uDpr, 2.0)) * sin(md / (11.0 * uDpr) - uTime * 5.0) * 0.6 * sp;
-  // Content raises the record's surface like an embossed shape: the lines pack along its edges and flow inside it.
-  float D = sdf(p), emb = uEmboss * sp * (1.0 - smoothstep(-uBand * uDpr, 0.0, D));
-  // One spiral groove (r/spacing + turn), shaped by the field and the emboss.
-  float f = (r + field(q) + rip + emb) / sp + atan(q.y, q.x) / TAU;
-  // Constant-width lines: distance to the nearest level line, measured in screen pixels.
-  float fw = max(fwidth(f), 1e-5), dpx = abs(fract(f + 0.5) - 0.5) / fw;
+  // Content raises the surface (lines pack along its edges); the grooves turn topographic only as they near it.
+  float D = sdf(p);
+  float near = 1.0 - smoothstep(0.0, uBand * uDpr * 5.0, D);
+  float emb = uEmboss * sp * (1.0 - smoothstep(-uBand * uDpr, 0.0, D));
+  float f = (r + field(q) * mix(uBgAmp, 1.0, near) + rip + emb) / sp + atan(q.y, q.x) / TAU;   // one spiral groove
+
+  // Groove relief: a V-shaped profile across each groove; its slope gives a surface normal per pixel.
+  vec2 gf = vec2(dFdx(f), dFdy(f));
+  float fw = max(length(gf), 1e-5), fr = fract(f) - 0.5;
+  float detail = smoothstep(0.5, 0.22, fw);                          // fade relief where grooves get too dense to draw
+  vec3 n = normalize(vec3(-sign(fr) * gf * uDepth * sp * detail, 1.0));
+  float la = radians(uLight);
+  vec3 L = normalize(vec3(cos(la), sin(la), 0.85)), H = normalize(L + vec3(0.0, 0.0, 1.0));
+  float shade = clamp(0.9 + 0.1 * dot(n, L) / L.z, 0.72, 1.08);      // 1.0 on flat vinyl; walls lit or shadowed
+  float ao = mix(0.93, 1.0, smoothstep(0.0, 0.28, abs(fr)));         // groove bottoms see less light
+  ao = mix(1.0, ao, detail);
+  // Vinyl's streak: anisotropic reflection along the groove direction, which stays put while the record turns.
+  vec3 T = vec3(normalize(vec2(-gf.y, gf.x)), 0.0);
+  float TH = dot(T, H), aniso = pow(sqrt(max(0.0, 1.0 - TH * TH)), 90.0);
+  float glint = pow(max(dot(n, H), 0.0), 60.0) * detail;
+  // The pressing isn't perfectly flat: very soft shading fixed to the record shows it turning.
+  float warpLight = (fbm(q / (900.0 * uDpr) + 3.0) - 0.5) * 0.06;
+  vec3 vinyl = VINYL * (shade * ao + warpLight) + vec3(1.0) * (aniso * 0.07 + glint * 0.05) * uHighlight;
+  vec2 cell = vec2(floor(r / (7.0 * uDpr)), floor(atan(q.y, q.x) * r / (7.0 * uDpr)));
+  vinyl -= step(0.9978, hash(cell)) * 0.08;                          // dust turning with the record
+  vec3 col = mix(VINYL, vinyl, uRelief);
+  // Inside content the groove bottom shows the ink.
+  float dpx = abs(fr) / fw;
   float line = (1.0 - smoothstep(uLine * uDpr * 0.5 - 0.6, uLine * uDpr * 0.5 + 0.6, dpx)) * smoothstep(0.55, 0.3, fw);
-  float th = atan(d.y, d.x), sheen = pow(abs(cos(th - 0.85)), 12.0) * uSheen;
-  vec3 col = mix(VINYL, GROOVE, line * uBg) + sheen * 0.03;
   float inside = smoothstep(0.8 * uDpr, -0.8 * uDpr, D);
-  col = mix(col, mix(VINYL, uInk, line), inside);
+  col = mix(col, uInk * mix(1.0, shade, 0.5), line * inside);
   outColor = vec4(col, 1.0);
 }`;
 function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
@@ -191,7 +214,7 @@ function draw() {
   gl.uniform2f(U.uRes, W, H); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uTime, time); gl.uniform1f(U.uRot, rot);
   gl.uniform2f(U.uCenter, W * 0.5 + Math.cos(a) * S.dist * W, H * 0.5 + Math.sin(a) * S.dist * W);
   gl.uniform2f(U.uMouse, mouse.x, mouse.y);
-  for (const k of ["spacing", "line", "wobble", "sheen", "bg", "amp", "scale", "ripple", "emboss", "band"]) gl.uniform1f(U["u" + k[0].toUpperCase() + k.slice(1)], S[k]);
+  for (const k of ["spacing", "line", "wobble", "amp", "scale", "ripple", "emboss", "band", "bgAmp", "depth", "highlight", "light", "relief"]) gl.uniform1f(U["u" + k[0].toUpperCase() + k.slice(1)], S[k]);
   gl.uniform1f(U.uAlgo, S.algo); gl.uniform1f(U.uR0, S.dist * W);
   gl.uniform3f(U.uInk, ...hex(INKS[S.ink].c));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
