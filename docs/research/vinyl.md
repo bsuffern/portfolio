@@ -80,5 +80,12 @@ Prototype 2 changes (same page):
   inside a letter, so it reads as one record.
 - **Defaults:** spacing 6 px, groove width 50%, off-register 0.
 
+Second clarification, same day. Broden: "I actually wanted the centre of the vinyl like off screen and we would just
+see micro movements in the grooves going across."
+- **Centre:** set by distance (× screen width) and direction from the middle of the screen. Default 1.8 × width,
+  directly below, so the grooves run across the content as gently curved lines.
+- **Micro movement only:** groove creep at 0.15 rev/s (a groove every ~6.7 s) and an off-centre wobble of 1.2 px.
+  Both are on sliders. The middle/right/off-edge buttons were replaced by these sliders.
+
 Later, for the whole site: any element marked as groove content would be rasterised into the distance field at its
 place on the page (scroll offset in a uniform), with its ink as a data attribute.

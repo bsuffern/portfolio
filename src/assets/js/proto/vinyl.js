@@ -12,11 +12,14 @@ const PAIRS = [
   { name: "Violet · orange", a: "#7b2cff", b: "#ff8a00" },
   { name: "Pink · teal", a: "#ff3fa4", b: "#00b39f" },
 ];
-const S = { mode: 0, pair: 0, spacing: 6, line: 0.5, speed: 0.33, sheen: 0.35, bg: 0, mis: 0, halo: 6, ripple: 0.6, split: "line", centre: "middle" };
+const S = { mode: 0, pair: 0, spacing: 6, line: 0.5, speed: 0.15, wobble: 1.2, dist: 1.8, angle: 270, sheen: 0.35, bg: 0, mis: 0, halo: 6, ripple: 0.6, split: "line" };
 const CONTROLS = [
   { key: "spacing", label: "Groove spacing", min: 3, max: 18, step: 0.5, fmt: (v) => v + "px" },
   { key: "line", label: "Groove width", min: 0.1, max: 0.8, step: 0.02, fmt: (v) => Math.round(v * 100) + "%" },
-  { key: "speed", label: "Spin (rev/s)", min: 0, max: 1.2, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { key: "speed", label: "Groove creep (spin, rev/s)", min: 0, max: 0.8, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { key: "wobble", label: "Wobble", min: 0, max: 5, step: 0.1, fmt: (v) => v.toFixed(1) + "px" },
+  { key: "dist", label: "Centre distance (× width)", min: 0, max: 5, step: 0.05, fmt: (v) => v.toFixed(2) },
+  { key: "angle", label: "Centre direction", min: 0, max: 359, step: 1, fmt: (v) => ({ 0: "right", 90: "above", 180: "left", 270: "below" }[v] ?? v + "°") },
   { key: "sheen", label: "Sheen", min: 0, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + "%" },
   { key: "bg", label: "Grooves outside content", min: 0, max: 1, step: 0.05, fmt: (v) => (v ? Math.round(v * 100) + "%" : "invisible") },
   { key: "mis", label: "Off-register", min: 0, max: 8, step: 0.25, fmt: (v) => v + "px" },
@@ -31,7 +34,7 @@ const VS = `#version 300 es
 in vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }`;
 const FS = `#version 300 es
 precision highp float;
-uniform vec2 uRes, uCenter, uMouse; uniform float uTime, uDpr, uMode, uSpacing, uLine, uSpeed, uSheen, uBg, uMis, uHalo, uRipple, uInterleave;
+uniform vec2 uRes, uCenter, uMouse; uniform float uTime, uDpr, uMode, uSpacing, uLine, uSpeed, uSheen, uBg, uMis, uHalo, uRipple, uInterleave, uWobble;
 uniform vec3 uA, uB; uniform sampler2D uSdf;
 out vec4 outColor;
 const vec3 VINYL = vec3(0.957, 0.949, 0.933), GROOVE = vec3(0.83, 0.82, 0.80);
@@ -48,7 +51,7 @@ void main() {
   float sp = uSpacing * uDpr, hw = max(0.45 * uDpr, sp * uLine * 0.5);
   float spin = uTime * uSpeed;                                   // revolutions so far
   // The record: centre wobbles a touch (off-centre pressing), spiral groove creeps inward as it turns.
-  vec2 c = uCenter + vec2(cos(spin * TAU), sin(spin * TAU)) * 1.5 * uDpr;
+  vec2 c = uCenter + vec2(cos(spin * TAU), sin(spin * TAU)) * uWobble * uDpr;
   vec2 q = p - c; float r = length(q), th = atan(q.y, q.x);
   float md = length(p - uMouse), rip = uRipple * exp(-md * md / pow(150.0 * uDpr, 2.0)) * sin(md / (11.0 * uDpr) - uTime * 5.0) * 0.3;
   float spiral = r / sp + th / TAU + spin + rip;
@@ -176,8 +179,9 @@ function hex(h) { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) 
 function draw(t) {
   const pair = PAIRS[S.pair];
   gl.uniform2f(U.uRes, W, H); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uTime, t);
-  const centre = { middle: [0.5, 0.5], right: [0.82, 0.5], edge: [1.02, 0.46] }[S.centre];
-  gl.uniform2f(U.uCenter, W * centre[0], H * centre[1]); gl.uniform2f(U.uMouse, mouse.x, mouse.y);
+  // Record centre: from the middle of the screen, dist × width away in the chosen direction (usually off screen).
+  const a = (S.angle * Math.PI) / 180;
+  gl.uniform2f(U.uCenter, W * 0.5 + Math.cos(a) * S.dist * W, H * 0.5 + Math.sin(a) * S.dist * W); gl.uniform1f(U.uWobble, S.wobble); gl.uniform2f(U.uMouse, mouse.x, mouse.y);
   gl.uniform1f(U.uBg, S.bg); gl.uniform1f(U.uInterleave, S.split === "both" ? 1 : 0);
   gl.uniform1f(U.uMode, [1, 0, 2][S.mode]); gl.uniform1f(U.uSpacing, S.spacing); gl.uniform1f(U.uLine, S.line); gl.uniform1f(U.uSpeed, S.speed);
   gl.uniform1f(U.uSheen, S.sheen); gl.uniform1f(U.uMis, S.mis); gl.uniform1f(U.uHalo, S.halo); gl.uniform1f(U.uRipple, S.ripple);
@@ -214,21 +218,19 @@ addEventListener("resize", () => setMode(S.mode));
 
 const body = document.getElementById("proto-panel-body");
 body.innerHTML = `<p class="pp-h">Content inks</p><div class="pp-grid"><button type="button" data-split="line">Ink per line</button><button type="button" data-split="both">Both inks</button></div>
-  <p class="pp-h">Record centre</p><div class="pp-grid" style="grid-template-columns:repeat(3,1fr)"><button type="button" data-centre="middle">Middle</button><button type="button" data-centre="right">Right</button><button type="button" data-centre="edge">Off edge</button></div>
   <p class="pp-h">Ink colours</p><div class="pp-grid">${PAIRS.map((p, i) => `<button type="button" data-pair="${i}"><span class="sw" style="background:${p.a}"></span><span class="sw" style="background:${p.b}"></span>${p.name.split(" · ")[0]}</button>`).join("")}</div>` +
   CONTROLS.map((c) => `<div class="pp-row"><label for="pp-${c.key}">${c.label}<output id="ppo-${c.key}">${c.fmt(S[c.key])}</output></label><input type="range" id="pp-${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${S[c.key]}"></div>`).join("") +
   `<button type="button" class="pp-btn" id="pp-copy">Copy settings</button>`;
 function markPair() { body.querySelectorAll("[data-pair]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.pair === S.pair))); document.documentElement.style.setProperty("--a", PAIRS[S.pair].a); document.documentElement.style.setProperty("--b", PAIRS[S.pair].b); }
 body.querySelectorAll("[data-pair]").forEach((b) => b.addEventListener("click", () => { S.pair = +b.dataset.pair; markPair(); draw(time); }));
-function markOpts() { body.querySelectorAll("[data-split]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.split === S.split))); body.querySelectorAll("[data-centre]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.centre === S.centre))); }
+function markOpts() { body.querySelectorAll("[data-split]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.split === S.split))); }
 body.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", () => { S.split = b.dataset.split; markOpts(); resize(); }));
-body.querySelectorAll("[data-centre]").forEach((b) => b.addEventListener("click", () => { S.centre = b.dataset.centre; markOpts(); draw(time); }));
 for (const c of CONTROLS) {
   const el = document.getElementById("pp-" + c.key);
   el.addEventListener("input", () => { S[c.key] = parseFloat(el.value); document.getElementById("ppo-" + c.key).textContent = c.fmt(S[c.key]); draw(time); });
 }
 document.getElementById("pp-copy").addEventListener("click", async (e) => {
-  const text = `style: ${items[S.mode].textContent} · content inks: ${S.split} · centre: ${S.centre} · inks: ${PAIRS[S.pair].name} (${PAIRS[S.pair].a}, ${PAIRS[S.pair].b}) · ` + CONTROLS.map((c) => `${c.label.toLowerCase()}: ${c.fmt(S[c.key])}`).join(" · ");
+  const text = `style: ${items[S.mode].textContent} · content inks: ${S.split} · inks: ${PAIRS[S.pair].name} (${PAIRS[S.pair].a}, ${PAIRS[S.pair].b}) · ` + CONTROLS.map((c) => `${c.label.toLowerCase()}: ${c.fmt(S[c.key])}`).join(" · ");
   try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch { e.target.textContent = "See console"; console.log(text); }
   setTimeout(() => (e.target.textContent = "Copy settings"), 1500);
 });
