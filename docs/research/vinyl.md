@@ -110,5 +110,28 @@ very stylish word mark."
 - **Retired:** the Contour and Ripple styles (they're in git history).
 - **Dev note:** canvas `ctx.font` resets `ctx.fontStretch`, so the width keyword goes inside the font shorthand.
 
+## Feedback round 4, 2026-11-27
+
+Broden: "the lines are wriggled but it seems like they are too thick. They are not like the photo I sent you. I want the
+lines to genuinely be unique and following some sort of algorithm."
+
+- **Grooves are contour (level) lines of a smooth field.** The phase is `(r + field(q) + emboss) / spacing + turn`.
+  - **Line width:** constant in screen pixels (1.3 px), measured with `fwidth`. Lines fade where they'd be closer than
+    about 2 px.
+  - The audio wiggle and the bends are gone.
+- **The field is fixed to the record, so it travels as it spins. Three algorithms** (picker, keys 1–3):
+  1. **Topographic:** domain-warped fbm (noise fed through noise twice), giving marbled, flowing shapes.
+  2. **Polynomial:** record-fixed sites around the ring that passes the screen. Each site has its own cubic surface
+     (`c1·x³ + c2·y³ + c3·xy + c4·(x² − y²) + 0.4·(x² + y²)`, rotated, coefficients hashed from the site index),
+     blended by a Gaussian window. Only the five nearest sites are summed. It gives saddles, lobes and small closed
+     loops.
+  3. **Interference:** circular waves from the same sites, faded with distance.
+- **Emboss:** content raises the surface by 2.5 line spacings over a 13 px band inside its edge. The lines pack along
+  every letter edge (which is what makes the reference's face readable) and flow freely inside.
+- **Sliders:** line spacing 6 px, line width 1.3 px, field strength 0.55, feature size 560 px, edge lines (emboss) 2.5,
+  edge band 13 px.
+- **Wordmark choice** moved into the panel. Condensed is a bit bigger again (42% of the width), since thin lines need
+  the room.
+
 Later, for the whole site: any element marked as groove content would be rasterised into the distance field at its
 place on the page (scroll offset in a uniform), with its ink as a data attribute.

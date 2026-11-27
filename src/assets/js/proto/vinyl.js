@@ -10,26 +10,28 @@ const INKS = [
   { name: "Hot pink", c: "#ff2e88" }, { name: "Cyan", c: "#00a8e8" }, { name: "Cobalt", c: "#2b4fff" },
   { name: "Tomato", c: "#ff4a2e" }, { name: "Violet", c: "#7b2cff" }, { name: "Emerald", c: "#00a676" },
 ];
-const S = { ink: 0, spacing: 5, line: 0.5, surface: 40, wobble: 1.0, dist: 1.8, angle: 270, warp: 0.9, warpScale: 420, audio: 0.45, sheen: 0.35, bg: 0, ripple: 0.5, mark: 0 };
+const S = { algo: 0, ink: 0, spacing: 6, line: 1.3, surface: 40, wobble: 1.0, dist: 1.8, angle: 270, amp: 0.55, scale: 560, emboss: 2.5, band: 13, sheen: 0.35, bg: 0, ripple: 0.4, mark: 0 };
+const ALGOS = ["Topographic", "Polynomial", "Interference"];
 const CONTROLS = [
-  { key: "spacing", label: "Groove spacing", min: 2.5, max: 12, step: 0.25, fmt: (v) => v + "px" },
-  { key: "line", label: "Groove width", min: 0.15, max: 0.8, step: 0.02, fmt: (v) => Math.round(v * 100) + "%" },
+  { key: "spacing", label: "Line spacing", min: 3, max: 20, step: 0.5, fmt: (v) => v + "px" },
+  { key: "line", label: "Line width", min: 0.6, max: 4, step: 0.1, fmt: (v) => v.toFixed(1) + "px" },
+  { key: "amp", label: "Field strength", min: 0, max: 3, step: 0.05, fmt: (v) => v.toFixed(2) },
+  { key: "emboss", label: "Edge lines (emboss)", min: 0, max: 8, step: 0.5, fmt: (v) => v },
+  { key: "band", label: "Edge band", min: 2, max: 30, step: 1, fmt: (v) => v + "px" },
+  { key: "scale", label: "Feature size", min: 120, max: 1200, step: 20, fmt: (v) => v + "px" },
   { key: "surface", label: "Spin (surface speed)", min: 0, max: 300, step: 5, fmt: (v) => v + "px/s" },
-  { key: "warp", label: "Bends", min: 0, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) },
-  { key: "warpScale", label: "Bend size", min: 120, max: 1200, step: 20, fmt: (v) => v + "px" },
-  { key: "audio", label: "Audio wiggle", min: 0, max: 2, step: 0.05, fmt: (v) => v.toFixed(2) },
   { key: "wobble", label: "Wobble", min: 0, max: 5, step: 0.1, fmt: (v) => v.toFixed(1) + "px" },
   { key: "dist", label: "Centre distance (× width)", min: 0.3, max: 5, step: 0.05, fmt: (v) => v.toFixed(2) },
   { key: "angle", label: "Centre direction", min: 0, max: 359, step: 1, fmt: (v) => ({ 0: "right", 90: "above", 180: "left", 270: "below" }[v] ?? v + "°") },
   { key: "sheen", label: "Sheen", min: 0, max: 1, step: 0.05, fmt: (v) => Math.round(v * 100) + "%" },
-  { key: "bg", label: "Grooves outside content", min: 0, max: 1, step: 0.05, fmt: (v) => (v ? Math.round(v * 100) + "%" : "invisible") },
+  { key: "bg", label: "Lines outside content", min: 0, max: 1, step: 0.05, fmt: (v) => (v ? Math.round(v * 100) + "%" : "invisible") },
   { key: "ripple", label: "Pointer ripple", min: 0, max: 1.5, step: 0.05, fmt: (v) => v.toFixed(2) },
 ];
 
 // Wordmarks: each is drawn into the mask. Sizes are fractions of the hero width (capped by height).
 const MARKS = [
-  { name: "Condensed", lines: ["BRODEN", "SUFFERN"], weight: 900, stretch: "condensed", tracking: -0.01, leading: 0.86, width: 0.34, maxH: 0.36 },
-  { name: "Lowercase", lines: ["broden suffern"], weight: 820, stretch: "normal", tracking: -0.045, leading: 1, width: 0.5, maxH: 0.2 },
+  { name: "Condensed", lines: ["BRODEN", "SUFFERN"], weight: 900, stretch: "condensed", tracking: -0.01, leading: 0.86, width: 0.42, maxH: 0.44 },
+  { name: "Lowercase", lines: ["broden suffern"], weight: 820, stretch: "normal", tracking: -0.045, leading: 1, width: 0.6, maxH: 0.24 },
   { name: "Spaced", lines: ["BRODEN SUFFERN"], weight: 760, stretch: "expanded", tracking: 0.08, leading: 1, width: 0.62, maxH: 0.14 },
 ];
 
@@ -41,43 +43,71 @@ in vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }`;
 const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uCenter, uMouse;
-uniform float uTime, uDpr, uSpacing, uLine, uRot, uWobble, uSheen, uBg, uWarp, uWarpScale, uAudio, uRipple;
+uniform float uTime, uDpr, uSpacing, uLine, uRot, uWobble, uSheen, uBg, uAmp, uScale, uRipple, uAlgo, uR0, uEmboss, uBand;
 uniform vec3 uInk; uniform sampler2D uSdf;
 out vec4 outColor;
-const vec3 VINYL = vec3(0.957, 0.949, 0.933), GROOVE = vec3(0.83, 0.82, 0.80);
+const vec3 VINYL = vec3(0.957, 0.949, 0.933), GROOVE = vec3(0.80, 0.79, 0.77);
 const float TAU = 6.2831853;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
-float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return v; }
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(17.1, 9.2); a *= 0.5; } return v; }
 float sdf(vec2 p) { return texture(uSdf, vec2(p.x / uRes.x, 1.0 - p.y / uRes.y)).r; }
-float groove(float phase, float sp, float hw) { float d = abs(fract(phase + 0.5) - 0.5) * sp, aa = 0.8 * uDpr; return 1.0 - smoothstep(hw - aa, hw + aa, d); }
+
+// The shaped surface on the record, in record-fixed coordinates q. Its contour lines are the grooves.
+float field(vec2 q) {
+  float L = uScale * uDpr, sp = uSpacing * uDpr;
+  if (uAlgo < 0.5) {
+    // Topographic: domain-warped noise (noise fed through noise) for marbled, flowing shapes with islands.
+    vec2 x = q / L;
+    vec2 w = vec2(fbm(x + vec2(1.7, 9.2)), fbm(x + vec2(8.3, 2.8)));
+    vec2 w2 = vec2(fbm(x + 3.0 * w + vec2(4.1, 1.3)), fbm(x + 3.0 * w + vec2(6.2, 7.9)));
+    return (fbm(x + 3.0 * w2) - 0.5) * uAmp * sp * 26.0;
+  }
+  // Sites fixed to the record, spaced around the ring that passes the screen; only nearby ones are summed.
+  float N = max(6.0, floor(TAU * uR0 / (L * 1.4))), dA = TAU / N;
+  float phi = atan(q.y, q.x), k0 = floor(phi / dA);
+  float sum = 0.0;
+  for (int j = -2; j <= 2; j++) {
+    float k = mod(k0 + float(j), N);
+    float a = (k + 0.2 + 0.6 * h1(k)) * dA, rad = uR0 + (h1(k + 13.0) - 0.5) * L * 2.2;
+    vec2 s = rad * vec2(cos(a), sin(a)), d = q - s;
+    if (uAlgo < 1.5) {
+      // Polynomial: a cubic surface per site (saddles, lobes, ridges), each with its own coefficients, blended by a window.
+      float t = h1(k + 5.0) * TAU; vec2 u = mat2(cos(t), sin(t), -sin(t), cos(t)) * d / L;
+      vec4 c = vec4(h1(k + 1.0), h1(k + 2.0), h1(k + 3.0), h1(k + 4.0)) * 2.0 - 1.0;
+      float P = c.x * u.x * u.x * u.x + c.y * u.y * u.y * u.y + c.z * u.x * u.y * 2.0 + c.w * (u.x * u.x - u.y * u.y) * 1.5 + (u.x * u.x + u.y * u.y) * 0.4;
+      sum += P * exp(-dot(u, u) * 0.9);
+    } else {
+      // Interference: circular waves from each site, fading with distance.
+      float r = length(d) / L;
+      sum += sin(r * (5.0 + 4.0 * h1(k + 7.0)) + h1(k + 8.0) * TAU) * exp(-r * r * 0.35) * 0.6;
+    }
+  }
+  return sum * uAmp * sp * 9.0;
+}
+
 void main() {
   vec2 p = gl_FragCoord.xy;
   float sp = uSpacing * uDpr;
-  // The record turns by uRot; its centre sits off screen and wobbles slightly (an off-centre pressing).
-  vec2 c = uCenter + vec2(cos(uRot), sin(uRot)) * uWobble * uDpr;
+  vec2 c = uCenter + vec2(cos(uRot), sin(uRot)) * uWobble * uDpr;   // off-centre pressing
   vec2 d = p - c;
   float r = length(d);
-  // Coordinates fixed to the record, so everything cut into it travels as it spins.
   float cr = cos(-uRot), sr = sin(-uRot);
-  vec2 q = vec2(cr * d.x - sr * d.y, sr * d.x + cr * d.y);
-  float phi = atan(q.y, q.x);
-  float ring = r / sp;
-  // Large organic bends, like contour lines.
-  float bend = (fbm(q / (uWarpScale * uDpr)) - 0.5) * 2.0 * uWarp * sp * 7.0;
-  // Audio cut into the groove: a few harmonics with whole cycles per turn (no seam), louder and quieter by passage.
-  float loud = fbm(vec2(ring * 0.03, 0.0) + vec2(cos(phi), sin(phi)) * 4.0);
-  float wig = (sin(phi * 620.0 + ring * 0.9) * 0.55 + sin(phi * 1530.0 + ring * 2.3) * 0.3 + sin(phi * 3710.0 + ring * 0.4) * 0.15)
-            * uAudio * smoothstep(0.25, 0.75, loud) * sp * 0.45;
-  float md = length(p - uMouse), rip = uRipple * exp(-md * md / pow(150.0 * uDpr, 2.0)) * sin(md / (11.0 * uDpr) - uTime * 5.0) * 0.3 * sp;
-  float phase = (r + bend + wig + rip) / sp + phi / TAU;            // one spiral groove
-  float hw = max(0.45 * uDpr, sp * uLine * 0.5 * (0.7 + 0.6 * loud));
-  float g = groove(phase, sp, hw);
-  float th = atan(d.y, d.x), sheen = pow(abs(cos(th - 0.85)), 12.0) * uSheen;   // the light doesn't turn
-  vec3 col = mix(VINYL, GROOVE, g * uBg * (0.5 - sheen * 0.42)) + sheen * 0.03;
-  float inside = smoothstep(0.8 * uDpr, -0.8 * uDpr, sdf(p));
-  col = mix(col, mix(VINYL, uInk, g), inside);
+  vec2 q = vec2(cr * d.x - sr * d.y, sr * d.x + cr * d.y);           // fixed to the record
+  float md = length(p - uMouse), rip = uRipple * exp(-md * md / pow(150.0 * uDpr, 2.0)) * sin(md / (11.0 * uDpr) - uTime * 5.0) * 0.6 * sp;
+  // Content raises the record's surface like an embossed shape: the lines pack along its edges and flow inside it.
+  float D = sdf(p), emb = uEmboss * sp * (1.0 - smoothstep(-uBand * uDpr, 0.0, D));
+  // One spiral groove (r/spacing + turn), shaped by the field and the emboss.
+  float f = (r + field(q) + rip + emb) / sp + atan(q.y, q.x) / TAU;
+  // Constant-width lines: distance to the nearest level line, measured in screen pixels.
+  float fw = max(fwidth(f), 1e-5), dpx = abs(fract(f + 0.5) - 0.5) / fw;
+  float line = (1.0 - smoothstep(uLine * uDpr * 0.5 - 0.6, uLine * uDpr * 0.5 + 0.6, dpx)) * smoothstep(0.55, 0.3, fw);
+  float th = atan(d.y, d.x), sheen = pow(abs(cos(th - 0.85)), 12.0) * uSheen;
+  vec3 col = mix(VINYL, GROOVE, line * uBg) + sheen * 0.03;
+  float inside = smoothstep(0.8 * uDpr, -0.8 * uDpr, D);
+  col = mix(col, mix(VINYL, uInk, line), inside);
   outColor = vec4(col, 1.0);
 }`;
 function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
@@ -161,7 +191,8 @@ function draw() {
   gl.uniform2f(U.uRes, W, H); gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uTime, time); gl.uniform1f(U.uRot, rot);
   gl.uniform2f(U.uCenter, W * 0.5 + Math.cos(a) * S.dist * W, H * 0.5 + Math.sin(a) * S.dist * W);
   gl.uniform2f(U.uMouse, mouse.x, mouse.y);
-  for (const k of ["spacing", "line", "wobble", "sheen", "bg", "warp", "warpScale", "audio", "ripple"]) gl.uniform1f(U["u" + k[0].toUpperCase() + k.slice(1)], S[k]);
+  for (const k of ["spacing", "line", "wobble", "sheen", "bg", "amp", "scale", "ripple", "emboss", "band"]) gl.uniform1f(U["u" + k[0].toUpperCase() + k.slice(1)], S[k]);
+  gl.uniform1f(U.uAlgo, S.algo); gl.uniform1f(U.uR0, S.dist * W);
   gl.uniform3f(U.uInk, ...hex(INKS[S.ink].c));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -180,28 +211,28 @@ new IntersectionObserver(([e]) => (e.isIntersecting && !document.hidden ? start(
 document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
 let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(resize, 120); }).observe(hero);
 
-// ---------- Picker (wordmarks) and panel ----------
+// ---------- Picker (field algorithms) and panel ----------
 const picker = document.querySelector(".proto-picker"), hl = picker.querySelector(".proto-picker-highlight");
 const items = [...picker.querySelectorAll(".proto-picker-item")];
-function setMark(i, rebuild = true) {
-  S.mark = i;
+function setAlgo(i) {
+  S.algo = i;
   items.forEach((el, j) => { el.toggleAttribute("data-active", j === i); if (j === i) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current"); });
   hl.style.width = items[i].offsetWidth + "px"; hl.style.transform = `translateX(${items[i].offsetLeft}px)`;
   const url = new URL(location); url.searchParams.set("v", i + 1); history.replaceState(null, "", url);
-  if (rebuild && W) resize();
+  if (W) draw();
 }
-items.forEach((el, i) => el.addEventListener("click", () => setMark(i)));
+items.forEach((el, i) => el.addEventListener("click", () => setAlgo(i)));
 document.addEventListener("keydown", (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= items.length) setMark(n - 1);
-  else if (e.key === "ArrowRight") setMark((S.mark + 1) % items.length);
-  else if (e.key === "ArrowLeft") setMark((S.mark + items.length - 1) % items.length);
+  if (n >= 1 && n <= items.length) setAlgo(n - 1);
+  else if (e.key === "ArrowRight") setAlgo((S.algo + 1) % items.length);
+  else if (e.key === "ArrowLeft") setAlgo((S.algo + items.length - 1) % items.length);
 });
-addEventListener("resize", () => setMark(S.mark, false));
+addEventListener("resize", () => setAlgo(S.algo));
 
 const body = document.getElementById("proto-panel-body");
-body.innerHTML = `<p class="pp-h">Ink</p><div class="pp-grid" style="grid-template-columns:repeat(3,1fr)">${INKS.map((k, i) => `<button type="button" data-ink="${i}"><span class="sw" style="background:${k.c}"></span>${k.name.split(" ").pop()}</button>`).join("")}</div>` +
+body.innerHTML = `<p class="pp-h">Wordmark</p><div class="pp-grid" style="grid-template-columns:repeat(3,1fr)">${MARKS.map((m, i) => `<button type="button" data-mark="${i}">${m.name}</button>`).join("")}</div><p class="pp-h">Ink</p><div class="pp-grid" style="grid-template-columns:repeat(3,1fr)">${INKS.map((k, i) => `<button type="button" data-ink="${i}"><span class="sw" style="background:${k.c}"></span>${k.name.split(" ").pop()}</button>`).join("")}</div>` +
   CONTROLS.map((c) => `<div class="pp-row"><label for="pp-${c.key}">${c.label}<output id="ppo-${c.key}">${c.fmt(S[c.key])}</output></label><input type="range" id="pp-${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${S[c.key]}"></div>`).join("") +
   `<button type="button" class="pp-btn" id="pp-copy">Copy settings</button>`;
 function markInk() {
@@ -209,12 +240,14 @@ function markInk() {
   document.documentElement.style.setProperty("--a", INKS[S.ink].c);
 }
 body.querySelectorAll("[data-ink]").forEach((b) => b.addEventListener("click", () => { S.ink = +b.dataset.ink; markInk(); draw(); }));
+function markMark() { body.querySelectorAll("[data-mark]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.mark === S.mark))); }
+body.querySelectorAll("[data-mark]").forEach((b) => b.addEventListener("click", () => { S.mark = +b.dataset.mark; markMark(); resize(); }));
 for (const c of CONTROLS) {
   const el = document.getElementById("pp-" + c.key);
   el.addEventListener("input", () => { S[c.key] = parseFloat(el.value); document.getElementById("ppo-" + c.key).textContent = c.fmt(S[c.key]); draw(); });
 }
 document.getElementById("pp-copy").addEventListener("click", async (e) => {
-  const text = `wordmark: ${MARKS[S.mark].name} · ink: ${INKS[S.ink].name} (${INKS[S.ink].c}) · ` + CONTROLS.map((c) => `${c.label.toLowerCase()}: ${c.fmt(S[c.key])}`).join(" · ");
+  const text = `field: ${ALGOS[S.algo]} · wordmark: ${MARKS[S.mark].name} · ink: ${INKS[S.ink].name} (${INKS[S.ink].c}) · ` + CONTROLS.map((c) => `${c.label.toLowerCase()}: ${c.fmt(S[c.key])}`).join(" · ");
   try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch { e.target.textContent = "See console"; console.log(text); }
   setTimeout(() => (e.target.textContent = "Copy settings"), 1500);
 });
@@ -230,8 +263,8 @@ try {
   document.fonts.add(await face.load());
 } catch {}
 document.fonts.addEventListener("loadingdone", () => resize());
-markInk();
-setMark(Math.min(items.length - 1, (parseInt(new URLSearchParams(location.search).get("v"), 10) || 1) - 1), false);
+markInk(); markMark();
+setAlgo(Math.min(items.length - 1, (parseInt(new URLSearchParams(location.search).get("v"), 10) || 1) - 1));
 resize();
 requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute("data-ready", "")));
 start();
