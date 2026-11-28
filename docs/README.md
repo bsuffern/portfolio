@@ -2,6 +2,8 @@
 
 Research and decisions behind the site. See `CLAUDE.md` for how these are kept.
 
+- [handoff.md](handoff.md): start here. Where things stand, what's next, and how to run it.
+
 - [decisions.md](decisions.md): dated log of directions chosen and rejected.
 - [research/scene.md](research/scene.md): the homepage centrepiece, an ambient "sit and listen" scene. Motif,
   prototypes, moodboard and open questions.
