@@ -205,3 +205,45 @@ New order (see `decisions.md`, 2026-11-29): first the grooves alone, then conten
 - Tune the grooves until they look right.
 - Then step 2: content that colours the grooves it overlaps.
 - Phone performance: each pixel reads about 10–25 texels. Check frame rate on a real phone.
+
+## Step 2: the magic path (2026-11-29)
+
+Broden: "i would now like to do the magic path while keeping the labs for the grooves that way I can see how it looks
+for some content".
+
+**Same prototype:** `/proto/grooves/` now has real content on top (name, section headings, the real project from
+`projects.json`, a button and a star SVG). The groove lab panel is unchanged.
+
+**How it works (`src/assets/js/proto/grooves-content.js`):**
+- **Marking content:** any element with `data-groove` is drawn into a mask of the whole page, in its ink (CSS custom
+  property `--groove-ink`).
+  - **Text** is drawn word by word at positions measured from the browser's own layout (Range rects). The font, size,
+    width, tracking, wrapping and uppercase always match the real HTML.
+  - **`data-groove="box"`** fills the element's box (with its corner radius) and cuts its text out, as on the
+    "Now playing" button.
+  - **`<img>` / `<svg>`** draws the shape's alpha in the ink.
+- **The mask** is one texture for the whole document (scroll position is a uniform), rebuilt on load, font load,
+  resize, layout change and ink change.
+- **The real element stays in the DOM:** it's selectable and screen readers read it, but it turns transparent once the
+  mask is ready (`.grooved` on `<html>`). Without WebGL2 the content shows as normal HTML.
+- **Body copy** stays normal type.
+
+**Content styles (picker, keys 1–4):**
+1. **Groove ink:** only the grooves inside content take the ink, with their light and shade. The land stays white.
+2. **Land ink:** the flat land between grooves takes the ink, and the grooves stay white.
+3. **Tinted:** the whole area becomes coloured vinyl, with the groove relief on top. The most legible.
+4. **Engraved:** grooves swell inside content (weight slider, 1–5×) without ever merging, like an engraving.
+
+**New panel controls:**
+- **Ink:** hot pink, cyan, cobalt, tomato, violet, emerald.
+- **Grooves outside content:** fade the grooves to plain white vinyl away from content. This brings back the
+  2026-11-27 idea that grooves are invisible except inside content.
+- **Record stays put / scrolls with the page.**
+- **View:** close, macro, whole record. This moved into the panel from the picker.
+
+**Findings from screenshots:**
+- On desktop all four styles read well at heading sizes.
+- On a phone (390 px wide) the name is only about 10 grooves tall, so thin Groove ink is hard to read there. Tinted and
+  Engraved hold up. Options: bigger type on phones, finer grooves on small screens, or Engraved/Tinted for the name.
+
+**Status:** waiting for Broden's reaction.

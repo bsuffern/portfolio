@@ -1,9 +1,11 @@
-// PROTOTYPE, step 1 of the vinyl direction: realistic record grooves on their own, with nothing on top.
+// PROTOTYPE, the vinyl direction. Step 1: realistic record grooves (the lab panel). Step 2: the "magic path", where
+// content marked data-groove is drawn into a mask (grooves-content.js) and only the grooves under it take its ink.
 // One side of a record is cut from a random, music-like signal (grooves-signal.js). Each revolution holds 1.8 s of it;
 // the groove swings sideways with the signal and a lathe-style pitch gives loud passages more room, so neighbouring
 // grooves can swing hard without touching.
 // Rendering: one WebGL2 fragment shader finds the nearest groove to each pixel and shades its V-shaped walls.
 import { cutSide, KIND } from "./grooves-signal.js";
+import { buildMask } from "./grooves-content.js";
 
 const canvas = document.querySelector("canvas.record");
 const status = document.querySelector(".status");
@@ -17,8 +19,19 @@ const TW = Math.min(4096, MAXT);         // width of 2D-packed lookup textures
 
 // ---------- Settings ----------
 const VIEWS = ["Close", "Macro", "Whole record"];
-const S = { view: 0, amp: 8, width: 2.4, land: 1.1, stereo: 0.35, pos: 30, dist: 2600, surface: 40, wobble: 1, depth: 1.1, light: 100, elev: 0.8, highlight: 1, wear: 0.35 };
+// How content shows: ink in the grooves, ink on the land between them, the whole area as coloured vinyl, or grooves
+// that swell inside the content like an engraving.
+const STYLES = ["Groove ink", "Land ink", "Tinted", "Engraved"];
+const INKS = [
+  { name: "Hot pink", c: "#ff2e88" }, { name: "Cyan", c: "#00a8e8" }, { name: "Cobalt", c: "#2b4fff" },
+  { name: "Tomato", c: "#ff4a2e" }, { name: "Violet", c: "#7b2cff" }, { name: "Emerald", c: "#00a676" },
+];
+const S = { style: 0, ink: 0, widen: 2.4, outside: 1, scroll: 0, view: 0, amp: 8, width: 2.4, land: 1.1, stereo: 0.35, pos: 30, dist: 2600, surface: 40, wobble: 1, depth: 1.1, light: 100, elev: 0.8, highlight: 1, wear: 0.35 };
 const px1 = (v) => v.toFixed(1) + "px", pct = (v) => Math.round(v * 100) + "%";
+const CONTENT_CONTROLS = [
+  { key: "widen", label: "Engraved weight", min: 1, max: 5, step: 0.1, fmt: (v) => v.toFixed(1) + "×" },
+  { key: "outside", label: "Grooves outside content", min: 0, max: 1, step: 0.05, fmt: pct },
+];
 const CONTROLS = [
   { key: "amp", label: "Swing (loudest)", min: 0, max: 30, step: 0.5, fmt: (v) => v + "px", relayout: true },
   { key: "width", label: "Groove width", min: 0.8, max: 8, step: 0.1, fmt: px1, relayout: true },
@@ -42,8 +55,11 @@ const FS = `#version 300 es
 precision highp float; precision highp int;
 uniform vec2 uCenter;
 uniform float uDpr, uZoom, uRot, uRout, uEdge, uLabel, uHole, uAmp, uW, uStereo, uDepth, uLight, uElev, uHi, uWear, uLutRes, uLutMax;
-uniform int uN, uM, uK, uLutW;
+uniform int uN, uM, uK, uLutW, uStyle;
 uniform highp sampler2D uSig, uRev, uLut;
+uniform sampler2D uMask;
+uniform vec2 uMaskSize, uScroll;
+uniform float uResY, uWiden, uOutside;
 out vec4 outColor;
 const float TAU = 6.28318530718;
 const vec3 VINYL = vec3(0.955, 0.948, 0.934), BG = vec3(0.885, 0.878, 0.866), LABEL = vec3(0.968, 0.96, 0.944);
@@ -94,6 +110,12 @@ void main() {
   float phi = fract(atan(q.y, q.x) / TAU);
   float la = radians(uLight);
   vec3 L = normalize(vec3(cos(la), sin(la), uElev)), H = normalize(L + vec3(0.0, 0.0, 1.0));
+  // The content mask covers the whole page, so look it up at this pixel's place on the page.
+  vec2 muv = (vec2(p.x, uResY - p.y) / uDpr + uScroll) / uMaskSize;
+  vec4 mk = all(greaterThanEqual(muv, vec2(0.0))) && all(lessThanEqual(muv, vec2(1.0))) ? texture(uMask, muv) : vec4(0.0);
+  float mA = mk.a;
+  vec3 ink = mk.rgb / max(mk.a, 1e-4);
+  float widen = uStyle == 3 ? mix(1.0, uWiden, mA) : 1.0;
 
   if (r > uEdge + aa) {                              // off the record: the table, with the record's soft shadow
     outColor = vec4(BG * (1.0 - 0.1 * exp(-(r - uEdge) / max(8.0 * aa, uEdge * 0.01))), 1.0); return;
@@ -118,6 +140,8 @@ void main() {
   float THa = dot(vec3(et, 0.0), H);
   vec3 far = VINYL * mix(1.0, 0.91, clamp(uW / step0, 0.0, 1.0) * (0.7 + 0.3 * loud))
     + pow(max(0.0, 1.0 - THa * THa), mix(240.0, 30.0, loud)) * mix(0.14, 0.05, loud) * uHi;
+  float wf = clamp(uW * widen / step0, 0.0, 1.0);
+  far = mix(far, ink * 0.92, (uStyle == 1 ? 1.0 - wf : uStyle == 2 ? 1.0 : wf) * mA);
   col = far;
 
   if (lod > 0.0) {
@@ -131,7 +155,7 @@ void main() {
     for (int k = k0; k <= k1; k++) {
       float pk1 = texelFetch(uRev, ivec2(k + 1, 0), 0).r;
       float rn = uRout - mix(pk, pk1, phi);
-      float reach = uAmp + uW * (1.0 + uStereo) + 2.0 * aa;
+      float reach = uAmp + uW * (1.0 + uStereo) * widen + 2.0 * aa;
       if (abs(r - rn) > reach + (pk1 - pk)) { pk = pk1; continue; }   // too far away to be the nearest
       // Catmull-Rom through four samples: a smooth curve with a continuous slope.
       vec2 p0 = sig(k, i0 - 1), p1 = sig(k, i0), p2 = sig(k, i0 + 1), p3 = sig(k, i0 + 2);
@@ -141,7 +165,8 @@ void main() {
       float slope = uAmp * dv / ds - (pk1 - pk) / (TAU * r);
       float rc = rn + uAmp * v.x;
       float perp = (r - rc) * inversesqrt(1.0 + slope * slope);
-      float hw = 0.5 * uW * max(0.35, 1.0 + uStereo * v.y);
+      float hw = 0.5 * uW * max(0.35, 1.0 + uStereo * v.y) * widen;
+      if (widen > 1.0) hw = min(hw, 0.46 * (pk1 - pk));   // engraved grooves swell but never merge
       float sd = abs(perp) - hw;
       if (sd < best) { best = sd; bPerp = perp; bSlope = slope; bHw = hw; }
       pk = pk1;
@@ -160,15 +185,22 @@ void main() {
     float an = pow(max(0.0, 1.0 - TH * TH), 140.0);
     float anLand = pow(max(0.0, 1.0 - THa * THa), 140.0);          // the flat land between grooves follows the circle
     float glint = max(0.0, pow(max(dot(nrm, H), 0.0), 40.0) - pow(H.z, 40.0)) * cov;
-    vec3 near = VINYL * g + (mix(anLand * 0.035, an * 0.13, cov) + glint * 0.3) * uHi;
+    // The magic path: under content, the chosen part of the surface takes the ink, keeping the groove's light and shade.
+    float relief = mix(1.0, lam * ao, cov);
+    float inkAmt = (uStyle == 1 ? 1.0 - cov : uStyle == 2 ? 1.0 : cov) * mA;
+    vec3 inked = ink * clamp(0.2 + 0.8 * relief, 0.0, 1.2);
+    vec3 near = mix(VINYL * g, inked, inkAmt) + (mix(anLand * 0.035, an * 0.13, cov) + glint * 0.3) * uHi * (1.0 - 0.5 * inkAmt);
     col = mix(far, near, lod);
   }
 
+  // Outside content the grooves can fade away to plain white vinyl.
+  float vis = mix(uOutside, 1.0, mA);
+  col = mix(VINYL, col, vis);
   // The pressing isn't perfectly flat: a very soft shading fixed to the record shows it turning.
   col *= 1.0 + (noise(q / 2600.0 + 3.0) - 0.5) * 0.025;
   float bright;
   float dark = wear(q, aa, L.xy, bright);
-  col = col * (1.0 - dark) + bright;
+  col = col * (1.0 - dark * vis) + bright * vis;
   col *= 1.0 - 0.06 * smoothstep(uEdge - 6.0 * aa, uEdge, r);     // rounded rim
   col = mix(BG, col, smoothstep(uEdge + aa, uEdge - aa, r));
   outColor = vec4(col, 1.0);
@@ -190,6 +222,27 @@ function makeTex(unit, name) {
   return (internal, format, w, h, data) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, gl.FLOAT, data); };
 }
 const upSig = makeTex(0, "uSig"), upRev = makeTex(1, "uRev"), upLut = makeTex(2, "uLut");
+const maskTex = gl.createTexture();
+gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+gl.uniform1i(U.uMask, 3);
+let maskSize = [1, 1], maskBusy = false, maskAgain = false;
+// Redraws the content mask (on load, when fonts land, on resize, when the ink changes) and uploads it.
+async function refreshMask() {
+  if (maskBusy) { maskAgain = true; return; }
+  maskBusy = true;
+  const m = await buildMask({ dpr, maxSide: Math.min(MAXT, 8192) });
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m.canvas);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  maskSize = [m.width, m.height];
+  document.documentElement.classList.add("grooved");
+  maskBusy = false;
+  if (maskAgain) { maskAgain = false; refreshMask(); }
+  draw();
+}
 
 // ---------- The side and its layout ----------
 let side = null, P = null, end = 0;
@@ -254,7 +307,10 @@ function draw() {
   if (!side || !W) return;
   geo = geometry();
   const { Rout, zoom } = geo, wob = (S.wobble / zoom) * dpr;
-  gl.uniform2f(U.uCenter, geo.cx + Math.cos(rot) * wob, geo.cy + Math.sin(rot) * wob);
+  const follow = S.scroll && S.view !== 2 ? scrollY * dpr : 0;   // the record can scroll with the page
+  gl.uniform2f(U.uCenter, geo.cx + Math.cos(rot) * wob, geo.cy + follow + Math.sin(rot) * wob);
+  gl.uniform2f(U.uMaskSize, maskSize[0], maskSize[1]); gl.uniform2f(U.uScroll, scrollX, scrollY); gl.uniform1f(U.uResY, H);
+  gl.uniform1i(U.uStyle, S.style); gl.uniform1f(U.uWiden, S.widen); gl.uniform1f(U.uOutside, S.outside);
   gl.uniform1f(U.uDpr, dpr); gl.uniform1f(U.uZoom, zoom); gl.uniform1f(U.uRot, rot);
   gl.uniform1f(U.uRout, Rout); gl.uniform1f(U.uEdge, Rout + Math.max(4 * (S.width + S.land), Rout * 0.004));
   const inner = Rout - end;
@@ -275,31 +331,43 @@ function frame(ts) {
 function start() { if (running || reduce) return; running = true; last = performance.now(); requestAnimationFrame(frame); }
 function stop() { running = false; }
 document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
-let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { resize(); setView(S.view); }, 120); });
+let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { resize(); setStyle(S.style); refreshMask(); }, 120); });
+addEventListener("scroll", () => { if (!running) draw(); }, { passive: true });
+let mt = 0; new ResizeObserver(() => { clearTimeout(mt); mt = setTimeout(refreshMask, 150); }).observe(document.body);
 
 // ---------- Picker (views) and panel ----------
 const picker = document.querySelector(".proto-picker"), hl = picker.querySelector(".proto-picker-highlight");
 const items = [...picker.querySelectorAll(".proto-picker-item")];
-function setView(i) {
-  S.view = i;
+function setStyle(i) {
+  S.style = i;
   items.forEach((el, j) => { el.toggleAttribute("data-active", j === i); if (j === i) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current"); });
   hl.style.width = items[i].offsetWidth + "px"; hl.style.transform = `translateX(${items[i].offsetLeft}px)`;
   const url = new URL(location); url.searchParams.set("v", i + 1); history.replaceState(null, "", url);
   draw();
 }
-items.forEach((el, i) => el.addEventListener("click", () => setView(i)));
+items.forEach((el, i) => el.addEventListener("click", () => setStyle(i)));
 document.addEventListener("keydown", (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= items.length) setView(n - 1);
-  else if (e.key === "ArrowRight") setView((S.view + 1) % items.length);
-  else if (e.key === "ArrowLeft") setView((S.view + items.length - 1) % items.length);
+  if (n >= 1 && n <= items.length) setStyle(n - 1);
+  else if (e.key === "ArrowRight") setStyle((S.style + 1) % items.length);
+  else if (e.key === "ArrowLeft") setStyle((S.style + items.length - 1) % items.length);
 });
+function setView(i) {
+  S.view = i;
+  body.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.view === i)));
+  draw();
+}
 
 const body = document.getElementById("proto-panel-body");
-body.innerHTML = `<p class="pp-h">This side</p><p class="pp-now" id="pp-now"></p><ol class="pp-tracks" id="pp-tracks"></ol>
+const slider = (c) => `<div class="pp-row"><label for="pp-${c.key}">${c.label}<output id="ppo-${c.key}">${c.fmt(S[c.key])}</output></label><input type="range" id="pp-${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${S[c.key]}"></div>`;
+body.innerHTML = `<p class="pp-h">Content</p><div class="pp-grid" style="grid-template-columns:repeat(3,1fr)">${INKS.map((k, i) => `<button type="button" data-ink="${i}"><span class="sw" style="background:${k.c}"></span>${k.name.split(" ").pop()}</button>`).join("")}</div>` +
+  CONTENT_CONTROLS.map(slider).join("") +
+  `<button type="button" class="pp-btn" id="pp-scroll" aria-pressed="false">Record stays put while scrolling</button>
+  <p class="pp-h">View</p><div class="pp-grid" style="grid-template-columns:repeat(3,1fr)">${VIEWS.map((v, i) => `<button type="button" data-view="${i}">${v}</button>`).join("")}</div>
+  <p class="pp-h">This side</p><p class="pp-now" id="pp-now"></p><ol class="pp-tracks" id="pp-tracks"></ol>
   <button type="button" class="pp-btn" id="pp-new">Cut a new side</button>` +
-  CONTROLS.map((c) => `<div class="pp-row"><label for="pp-${c.key}">${c.label}<output id="ppo-${c.key}">${c.fmt(S[c.key])}</output></label><input type="range" id="pp-${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" value="${S[c.key]}"></div>`).join("") +
+  `<p class="pp-h">Grooves</p>` + CONTROLS.map(slider).join("") +
   `<button type="button" class="pp-btn" id="pp-copy">Copy settings</button>`;
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 function renderTracks() {
@@ -322,18 +390,33 @@ function updateNow() {
 function setControl(key, v) {
   S[key] = v;
   const el = document.getElementById("pp-" + key); if (el) el.value = v;
-  const c = CONTROLS.find((c) => c.key === key);
+  const c = [...CONTENT_CONTROLS, ...CONTROLS].find((c) => c.key === key);
   document.getElementById("ppo-" + key).textContent = c.fmt(v);
-  if (c.relayout) layout(); else updateNow();
+  if (c.relayout) layout(); else if (side) updateNow();
   draw();
 }
-for (const c of CONTROLS) {
+for (const c of [...CONTENT_CONTROLS, ...CONTROLS]) {
   const el = document.getElementById("pp-" + c.key);
   el.addEventListener("input", () => setControl(c.key, parseFloat(el.value)));
 }
+body.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(+b.dataset.view)));
+function setInk(i) {
+  S.ink = i;
+  body.querySelectorAll("[data-ink]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.ink === i)));
+  document.documentElement.style.setProperty("--groove-ink", INKS[i].c);
+  refreshMask();
+}
+body.querySelectorAll("[data-ink]").forEach((b) => b.addEventListener("click", () => setInk(+b.dataset.ink)));
+const scrollBtn = document.getElementById("pp-scroll");
+scrollBtn.addEventListener("click", () => {
+  S.scroll = S.scroll ? 0 : 1;
+  scrollBtn.setAttribute("aria-pressed", String(!!S.scroll));
+  scrollBtn.textContent = S.scroll ? "Record scrolls with the page" : "Record stays put while scrolling";
+  draw();
+});
 document.getElementById("pp-new").addEventListener("click", () => newSide((Math.random() * 2 ** 31) | 0));
 document.getElementById("pp-copy").addEventListener("click", async (e) => {
-  const text = `seed: ${side.seed} · view: ${VIEWS[S.view]} · ` + CONTROLS.map((c) => `${c.label.toLowerCase()}: ${c.fmt(S[c.key])}`).join(" · ");
+  const text = `style: ${STYLES[S.style]} · ink: ${INKS[S.ink].name} (${INKS[S.ink].c}) · record ${S.scroll ? "scrolls with page" : "stays put"} · seed: ${side.seed} · view: ${VIEWS[S.view]} · ` + [...CONTENT_CONTROLS, ...CONTROLS].map((c) => `${c.label.toLowerCase()}: ${c.fmt(S[c.key])}`).join(" · ");
   try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; } catch { e.target.textContent = "See console"; console.log(text); }
   setTimeout(() => (e.target.textContent = "Copy settings"), 1500);
 });
@@ -345,7 +428,16 @@ if (innerWidth < 640) setOpen(false);
 // ---------- Go ----------
 const params = new URLSearchParams(location.search);
 resize();
-setView(Math.min(items.length - 1, Math.max(0, (parseInt(params.get("v"), 10) || 1) - 1)));
+setView(0);
+setStyle(Math.min(items.length - 1, Math.max(0, (parseInt(params.get("v"), 10) || 1) - 1)));
 newSide(parseInt(params.get("seed"), 10) || 20261129);
 requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute("data-ready", "")));
 start();
+// Canvas text needs the webfont loaded first (the FontFace API is more reliable for canvas than CSS alone).
+try {
+  const face = new FontFace("Mona Sans", 'url("/assets/fonts/Mona-Sans.var.woff2") format("woff2")', { weight: "200 900", stretch: "75% 125%" });
+  document.fonts.add(await face.load());
+} catch {}
+await document.fonts.ready;
+setInk(0);
+document.fonts.addEventListener("loadingdone", () => refreshMask());

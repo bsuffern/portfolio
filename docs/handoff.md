@@ -10,8 +10,9 @@ are home, projects, writing and inspiration, plus a music player that keeps play
 
 ## Latest (2026-11-29): restarted in the right order
 
-Step 1 is realistic grooves on their own at `/proto/grooves/`, with the groove signal made by a random algorithm. Step 2
-will be content that colours the grooves it overlaps. See `decisions.md` (2026-11-29) and `research/vinyl.md`
+Step 1 is realistic grooves on their own at `/proto/grooves/`, with the groove signal made by a random algorithm.
+Step 2, the "magic path" (content marked `data-groove` colours the grooves it overlaps, in four styles), is on the same
+page alongside the groove lab. See `decisions.md` (2026-11-29) and `research/vinyl.md`
 ("Restart, step 1"). The notes below describe the earlier attempt at `/proto/vinyl/`.
 
 ## Earlier: vinyl grooves (from 2026-11-27)
