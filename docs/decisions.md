@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was decided, what was rejected, and why.
 
+## 2026-11-29: Groove ink, with faint grooves outside content
+
+- **Decided:** content shows as **Groove ink** (only the grooves inside content take the ink, with their light and
+  shade). Grooves outside content stay visible but faint: the default for "Grooves outside content" is now 25% (was 100%).
+- **Rejected for now:** Land ink, Tinted and Engraved. They stay in the picker on `/proto/grooves/` for comparison.
+- **Why:** Broden: "I want the groove ink, however i wanted the non-magic path grooves to be less visible".
+- **Watch:** on phones the name is only about 10 grooves tall, so thin groove ink is harder to read there (see
+  `research/vinyl.md`, step 2).
+
 ## 2026-11-29: Grooves first, content second
 
 - **Decided:** restart the vinyl work in two steps, in this order.

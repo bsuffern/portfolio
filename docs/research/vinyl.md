@@ -236,10 +236,13 @@ for some content".
 
 **New panel controls:**
 - **Ink:** hot pink, cyan, cobalt, tomato, violet, emerald.
-- **Grooves outside content:** fade the grooves to plain white vinyl away from content. This brings back the
-  2026-11-27 idea that grooves are invisible except inside content.
+- **Grooves outside content:** fade the grooves to plain white vinyl away from content (default 25%). This is close
+  to the 2026-11-27 idea that grooves are invisible except inside content.
 - **Record stays put / scrolls with the page.**
 - **View:** close, macro, whole record. This moved into the panel from the picker.
+
+**Broden's pick, 2026-11-29:** Groove ink, with the grooves outside content less visible. The default for "Grooves
+outside content" is now 25% (see `decisions.md`).
 
 **Findings from screenshots:**
 - On desktop all four styles read well at heading sizes.

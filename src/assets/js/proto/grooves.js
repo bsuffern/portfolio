@@ -26,7 +26,7 @@ const INKS = [
   { name: "Hot pink", c: "#ff2e88" }, { name: "Cyan", c: "#00a8e8" }, { name: "Cobalt", c: "#2b4fff" },
   { name: "Tomato", c: "#ff4a2e" }, { name: "Violet", c: "#7b2cff" }, { name: "Emerald", c: "#00a676" },
 ];
-const S = { style: 0, ink: 0, widen: 2.4, outside: 1, scroll: 0, view: 0, amp: 8, width: 2.4, land: 1.1, stereo: 0.35, pos: 30, dist: 2600, surface: 40, wobble: 1, depth: 1.1, light: 100, elev: 0.8, highlight: 1, wear: 0.35 };
+const S = { style: 0, ink: 0, widen: 2.4, outside: 0.25, scroll: 0, view: 0, amp: 8, width: 2.4, land: 1.1, stereo: 0.35, pos: 30, dist: 2600, surface: 40, wobble: 1, depth: 1.1, light: 100, elev: 0.8, highlight: 1, wear: 0.35 };
 const px1 = (v) => v.toFixed(1) + "px", pct = (v) => Math.round(v * 100) + "%";
 const CONTENT_CONTROLS = [
   { key: "widen", label: "Engraved weight", min: 1, max: 5, step: 0.1, fmt: (v) => v.toFixed(1) + "×" },
