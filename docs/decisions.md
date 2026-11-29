@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what was decided, what was rejected, and why.
 
+## 2026-11-29: Grooves first, content second
+
+- **Decided:** restart the vinyl work in two steps, in this order.
+  1. Get a realistic rendering of the record's grooves on its own, until Broden is happy with it. Realistic means the
+     randomness and range you'd see across different songs, with neighbouring grooves that swing and wiggle a good amount.
+  2. Then write a "magic path": content on top that overlaps the grooves gets a shader that gives them its colour and style.
+- **Why:** Broden: "I think the issue we had is we were working in the wrong order." The earlier rounds tuned groove
+  fields around the wordmark before the record itself looked right.
+- **Decided:** the groove signal is an algorithm, not real music. Broden: "don't worry about real music, just simulate it
+  with an algorithm and keep it random" and "i want there to be a good amount of randomness in the curves".
+- **Prototype:** `/proto/grooves/` (see `research/vinyl.md`, "Restart, step 1"). `/proto/vinyl/` stays as history.
+
 ## 2026-11-27: Park the coffee-shop scene and the VHS style; pivot to something more unique
 
 - **Parked:** the low-poly coffee shop (`/proto/lowpoly/`), its Neon VHS style sketch, and the character lab

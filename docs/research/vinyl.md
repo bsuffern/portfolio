@@ -160,3 +160,48 @@ off screen."
 
 Later, for the whole site: any element marked as groove content would be rasterised into the distance field at its
 place on the page (scroll offset in a uniform), with its ink as a data attribute.
+
+## Restart, step 1: realistic grooves on their own (2026-11-29)
+
+New order (see `decisions.md`, 2026-11-29): first the grooves alone, then content that colours them.
+
+**Prototype:** `/proto/grooves/` (`src/proto/grooves.njk`, `src/assets/js/proto/grooves.js`,
+`src/assets/js/proto/grooves-signal.js`). Nothing sits on top yet.
+
+**How the side is cut (`grooves-signal.js`):**
+- One revolution holds 1.8 s of signal (33⅓ rpm), stored as 4096 samples of sideways swing (lateral) and up-down
+  (vertical, which changes the groove's width).
+- A side is 15–21 minutes: a lead-in, 3–7 songs with short silent gaps between them, and a wide run-out spiral.
+- Each song has its own random character: loudness (loud songs are compressed, so they're dense and busy), swing size and
+  length, how much fine wiggle and fizz ride on top, random hits (steady or scattered), sections that rise and fall, and
+  fade-ins and fade-outs.
+- The curves are band-passed noise whose centre frequency keeps wandering, so swings stretch, squash, bunch up and spread
+  out, and no two stretches repeat. The seed is in the URL (`?seed=`). "Cut a new side" makes a new one.
+
+**How it's laid out and drawn (`grooves.js`):**
+- **Lathe pitch:** like a cutting lathe with look-ahead, each revolution steps inward just far enough for the groove
+  width, the gap, and however far the next groove swings towards it. Loud passages take more room, quiet ones pack
+  tight, and grooves never cross.
+- **One WebGL2 shader:** a lookup texture gives the groove row near each pixel. It checks a few neighbouring grooves,
+  each a Catmull-Rom curve through its samples, and keeps the nearest. The groove is shaded as a V (one wall lit, one in
+  shadow, a darker bottom) with flat polished land between grooves.
+- **Light:** a light bar that stays put while the record turns, and swinging grooves break it into glints.
+- **Wear:** dust and hairline scratches, fixed to the record.
+- **Views (picker, keys 1–3):**
+  - **Close:** the centre is 2600 px below the middle of the screen, in absolute px, so it looks the same on a phone
+    and a desktop.
+  - **Macro:** 4× closer.
+  - **Whole record:** the grooves blur into sheen at this size, so the track bands show as different textures. It spins
+    at a real 33⅓ rpm.
+- **Panel:** the track list, with each track's character, and the track under the middle of the screen. Clicking a track
+  jumps to it.
+  - **Sliders:** swing, groove width, gap, width wobble, place on the side, centre distance, spin, wobble, wall
+    steepness, light direction and height, sheen, dust and scratches.
+  - **Defaults:** swing 8 px, width 2.4 px, gap 1.1 px, spin 40 px/s.
+
+**Status:** waiting for Broden's reaction.
+
+**Next:**
+- Tune the grooves until they look right.
+- Then step 2: content that colours the grooves it overlaps.
+- Phone performance: each pixel reads about 10–25 texels. Check frame rate on a real phone.

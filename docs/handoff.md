@@ -8,7 +8,13 @@ A summary for picking this up on another device or in a new session. Details liv
 Broden's personal portfolio: Eleventy 3, plain CSS and JS, on the `v2` branch (all pushed to GitHub). The real pages
 are home, projects, writing and inspiration, plus a music player that keeps playing across pages. See `README.md`.
 
-## Current direction: vinyl grooves (from 2026-11-27)
+## Latest (2026-11-29): restarted in the right order
+
+Step 1 is realistic grooves on their own at `/proto/grooves/`, with the groove signal made by a random algorithm. Step 2
+will be content that colours the grooves it overlaps. See `decisions.md` (2026-11-29) and `research/vinyl.md`
+("Restart, step 1"). The notes below describe the earlier attempt at `/proto/vinyl/`.
+
+## Earlier: vinyl grooves (from 2026-11-27)
 
 **Prototype:** `/proto/vinyl/` (`src/proto/vinyl.njk`, `src/assets/js/proto/vinyl.js`). Full notes, round by round, are
 in `research/vinyl.md`.
